@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberNet - Panel Encargado</title>
+    <meta name="theme-color" content="#222427">
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="encargadostyle.css">
+    <style>
+        [x-cloak] { display: none !important; }
+        .modal.modal-open { display: flex; }
+    </style>
+    <script defer src="Funciones.js"></script>
+    <script defer src="registrarPWA.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+</head>
+<body x-data="encargado" @keydown.escape.window="cerrarHistorial">
+    <header class="navbar">
+        <h2>CyberNet - Panel del Encargado</h2>
+        <a href="Login.html" class="btn-logout">Cerrar Sesión</a>
+    </header>
+
+    <div class="main-layout">
+        <nav class="sidebar">
+            <ul>
+                <li><a href="#inicio">Inicio</a></li>
+                <li><a href="#mapa">Mapa de Equipos</a></li>
+                <li><a href="#clientes">Gestión de Clientes</a></li>
+                <li><a href="#sesiones">Registro y Cierre</a></li>
+                <li><a href="#historial">Historial</a></li>
+            </ul>
+        </nav>
+
+        <main class="content">
+            <p x-cloak x-show="mensaje" x-text="mensaje" role="status" aria-live="polite"></p>
+
+            <section id="inicio" class="section">
+                <h3>Resumen General del Día</h3>
+                <div class="cards-grid">
+                    <div class="card stat-card">
+                        <h4>Sesiones Activas</h4>
+                        <p class="stat-number" id="stat-sesiones-activas" x-text="sesionesActivasCount"></p>
+                    </div>
+                    <div class="card stat-card">
+                        <h4>Equipos Disponibles</h4>
+                        <p class="stat-number" id="stat-equipos-disponibles" x-text="equiposDisponibles.length"></p>
+                    </div>
+                    <div class="card stat-card">
+                        <h4>Total Recaudado Hoy</h4>
+                        <p class="stat-number" id="total-recaudado" x-text="'$' + formatoPrecio(recaudadoHoy)"></p>
+                    </div>
+                </div>
+            </section>
+
+            <section id="mapa" class="section">
+                <h3>Mapa de Computadores</h3>
+                <div class="pc-grid">
+                    <template x-for="equipo in equipos" :key="equipo.codigo">
+                        <div class="pc-card">
+                            <h4 x-text="equipo.codigo"></h4>
+                            <p x-text="'Ubicación: ' + equipo.ubicacion"></p>
+                            <span class="badge" :class="equipo.estado" x-text="textoEstado(equipo.estado)"></span>
+                        </div>
+                    </template>
+                </div>
+            </section>
+
+            <section id="clientes" class="section">
+                <h3>Gestión de Clientes</h3>
+                <div class="table-actions">
+                    <input
+                        type="search"
+                        placeholder="Buscar por correo o nombre..."
+                        class="search-input"
+                        aria-label="Buscar clientes"
+                        x-model="busquedaCliente">
+                    <button
+                        type="button"
+                        class="btn-primary-sm"
+                        @click="formularioClienteAbierto = !formularioClienteAbierto">
+                        + Nuevo Cliente
+                    </button>
+                </div>
+
+                <form x-cloak x-show="formularioClienteAbierto" @submit.prevent="guardarCliente">
+                    <h4 x-text="clienteEnEdicion === null ? 'Agregar Cliente' : 'Editar Cliente'"></h4>
+                    <div class="form-group">
+                        <label for="nombre-cliente">Nombre:</label>
+                        <input id="nombre-cliente" type="text" minlength="2" pattern=".*\S.*" x-model="formularioCliente.nombre" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="correo-cliente">Correo:</label>
+                        <input id="correo-cliente" type="email" x-model="formularioCliente.correo" required>
+                    </div>
+                    <button type="submit" class="btn-primary-sm" x-text="clienteEnEdicion === null ? 'Guardar Cliente' : 'Actualizar Cliente'"></button>
+                    <button type="button" class="btn-sm" @click="cancelarCliente">Cancelar</button>
+                </form>
+
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('clientes', 'nombre')">Nombre <span x-text="ordenClientes.campo === 'nombre' ? (ordenClientes.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('clientes', 'correo')">Correo <span x-text="ordenClientes.campo === 'correo' ? (ordenClientes.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="cliente in clientesFiltrados" :key="cliente.id">
+                            <tr>
+                                <td x-text="cliente.nombre"></td>
+                                <td x-text="cliente.correo"></td>
+                                <td>
+                                    <button type="button" class="btn-sm" @click="editarCliente(cliente)">Editar</button>
+                                    <button type="button" class="btn-sm" @click="abrirHistorial(cliente)">Historial</button>
+                                    <button type="button" class="btn-sm btn-danger" @click="eliminarCliente(cliente)">Eliminar</button>
+                                </td>
+                            </tr>
+                        </template>
+                        <tr x-cloak x-show="clientesFiltrados.length === 0">
+                            <td colspan="3">No se encontraron clientes.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <section id="sesiones" class="section">
+                <h3>Registro y Cierre de Sesión</h3>
+                <div class="forms-grid">
+                    <div class="card form-box">
+                        <h4>Iniciar Sesión de Uso</h4>
+                        <div class="form-group">
+                            <label for="select-pc">Equipo Libre:</label>
+                            <select id="select-pc" x-model="pcSeleccionada">
+                                <option value="" x-show="equiposDisponibles.length === 0">-- Sin equipos libres disponibles --</option>
+                                <template x-for="equipo in equiposDisponibles" :key="equipo.codigo">
+                                    <option :value="equipo.codigo" x-text="`${equipo.codigo} (${equipo.ubicacion})`"></option>
+                                </template>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="select-cliente">Cliente:</label>
+                            <select id="select-cliente" x-model="clienteSeleccionado">
+                                <template x-for="cliente in clientes" :key="cliente.id">
+                                    <option :value="cliente.id" x-text="`${cliente.nombre} (${cliente.correo})`"></option>
+                                </template>
+                            </select>
+                        </div>
+                        <button type="button" class="btn-primary" @click="iniciarSesion">Iniciar Tiempo</button>
+
+                        <div id="contenedor-temporizadores" style="margin-top: 15px;">
+                            <template x-for="sesion in sesionesActivas" :key="sesion.id">
+                                <div class="timer-item">
+                                    <div class="timer-info">
+                                        <span class="timer-cliente" x-text="sesion.cliente"></span>
+                                        <span class="timer-pc" x-text="'Equipo: ' + sesion.equipo"></span>
+                                        <span class="timer-clock" x-text="formatoReloj(sesion.segundos)"></span>
+                                    </div>
+                                    <button type="button" class="btn-sm btn-danger" @click="finalizarSesion(sesion)">Finalizar</button>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+
+                    <div class="card form-box">
+                        <h4>Finalizar Sesión y Cobrar</h4>
+                        <div class="form-group">
+                            <label for="select-activa">Sesión Seleccionada:</label>
+                            <select id="select-activa" x-model="cobroSeleccionadoId">
+                                <option value="">-- Sin sesión pendiente --</option>
+                                <template x-for="cobro in cobrosPendientes" :key="cobro.id">
+                                    <option :value="String(cobro.id)" x-text="`${cobro.equipo} - Cliente: ${cobro.cliente}`"></option>
+                                </template>
+                            </select>
+                        </div>
+                        <div class="boleta-summary">
+                            <p><strong>Cliente:</strong> <span x-text="cobroActual?.cliente ?? '-'"></span></p>
+                            <p><strong>Tiempo transcurrido:</strong> <span x-text="cobroActual ? formatoDuracion(cobroActual.minutos) : '0 min'"></span></p>
+                            <p><strong>Tarifa PC:</strong> $<span x-text="formatoPrecio(cobroActual?.tarifa ?? 0)"></span></p>
+                            <p><strong>Servicios extras / Snacks:</strong> $<span x-text="formatoPrecio(cobroActual?.extras ?? 0)"></span></p>
+                            <hr>
+                            <h4>Total a Pagar: $<span x-text="formatoPrecio(cobroActual?.total ?? 0)"></span></h4>
+                        </div>
+                        <button type="button" class="btn-danger" @click="cobrarSesion">Cobrar y Finalizar</button>
+                    </div>
+                </div>
+            </section>
+
+            <section id="historial" class="section">
+                <h3>Historial de Sesiones Realizadas</h3>
+                <div class="table-actions">
+                    <label class="sr-only" for="buscar-historial">Buscar en el historial</label>
+                    <input id="buscar-historial" type="search" class="search-input" placeholder="Filtrar por fecha, cliente o equipo..." x-model="busquedaHistorial">
+                </div>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('historial', 'fecha')">Fecha <span x-text="ordenHistorial.campo === 'fecha' ? (ordenHistorial.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('historial', 'cliente')">Cliente <span x-text="ordenHistorial.campo === 'cliente' ? (ordenHistorial.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('historial', 'equipo')">Equipo <span x-text="ordenHistorial.campo === 'equipo' ? (ordenHistorial.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('historial', 'duracion')">Duración <span x-text="ordenHistorial.campo === 'duracion' ? (ordenHistorial.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('historial', 'total')">Total Paga <span x-text="ordenHistorial.campo === 'total' ? (ordenHistorial.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="(sesion, indice) in historialFiltrado" :key="`${sesion.fecha}-${sesion.equipo}-${indice}`">
+                            <tr>
+                                <td x-text="sesion.fecha"></td>
+                                <td x-text="sesion.cliente"></td>
+                                <td x-text="sesion.equipo"></td>
+                                <td x-text="sesion.duracion"></td>
+                                <td x-text="'$' + formatoPrecio(sesion.total)"></td>
+                            </tr>
+                        </template>
+                        <tr x-cloak x-show="historialFiltrado.length === 0"><td colspan="5">No hay sesiones coincidentes.</td></tr>
+                    </tbody>
+                </table>
+            </section>
+        </main>
+    </div>
+
+    <div
+        class="modal"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="'Historial de ' + historialClienteNombre"
+        :class="{ 'modal-open': historialAbierto }"
+        @click.self="cerrarHistorial">
+        <div class="modal-content">
+            <button type="button" class="close-modal" aria-label="Cerrar historial" @click="cerrarHistorial">&times;</button>
+            <h3 x-text="'Historial de ' + historialClienteNombre"></h3>
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Equipo (PC)</th>
+                        <th>Fecha</th>
+                        <th>Tiempo Utilizado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <template x-for="(sesion, indice) in historialCliente" :key="`${sesion.fecha}-${sesion.equipo}-${indice}`">
+                        <tr>
+                            <td x-text="sesion.equipo"></td>
+                            <td x-text="sesion.fecha"></td>
+                            <td x-text="sesion.duracion"></td>
+                        </tr>
+                    </template>
+                    <tr x-show="historialCliente.length === 0">
+                        <td colspan="3">Este cliente todavía no tiene sesiones registradas.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</body>
+</html>

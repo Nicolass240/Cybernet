@@ -1,0 +1,12 @@
+{
+  "id": "./Login.html",
+  "name": "CyberNet - Administración de Cibercafé",
+  "short_name": "CyberNet",
+  "description": "Gestión local de equipos, clientes y sesiones de CyberNet.",
+  "lang": "es",
+  "start_url": "./Login.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f9fa",
+  "theme_color": "#222427"
+}

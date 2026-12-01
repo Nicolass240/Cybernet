@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberNet - Panel Administrador</title>
+    <meta name="theme-color" content="#222427">
+    <link rel="manifest" href="manifest.json">
+    <link rel="stylesheet" href="adminstyle.css">
+    <script defer src="Admin.js"></script>
+    <script defer src="registrarPWA.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <style>[x-cloak] { display: none !important; }</style>
+</head>
+<body>
+
+    <header class="navbar">
+        <h2>CyberNet - Panel Administrador</h2>
+        <a href="Login.html" class="btn-logout">Cerrar Sesión</a>
+    </header>
+
+    <div class="main-layout">
+
+        <nav class="sidebar">
+            <ul>
+                <li><a href="#resumen">Resumen General</a></li>
+                <li><a href="#gestion-pcs">Gestión Equipos</a></li>
+                <li><a href="#gestion-cuentas">Cuentas Personal</a></li>
+                <li><a href="#clientes">Clientes</a></li>
+            </ul>
+        </nav>
+
+        <main class="content" x-data="administrador">
+
+            <section id="resumen" class="section">
+                <h3>Resumen General del Negocio</h3>
+                <div class="cards-grid">
+                    <div class="card stat-card">
+                        <h4>Total Equipos</h4>
+                        <p class="stat-number" x-text="equipos.length"></p>
+                    </div>
+                    <div class="card stat-card">
+                        <h4>Total Sesiones</h4>
+                        <p class="stat-number" x-text="totalSesiones"></p>
+                    </div>
+                    <div class="card stat-card">
+                        <h4>Ingresos Totales</h4>
+                        <p class="stat-number" x-text="'$' + formatoPrecio(ingresosTotales)"></p>
+                    </div>
+                </div>
+            </section>
+
+            
+            <section id="gestion-pcs" class="section">
+                <h3>Gestión de Computadores</h3>
+
+                <div class="card form-box" style="margin-bottom: 20px;">
+                    <h4 x-text="equipoEnEdicion === null ? 'Configurar o Agregar Equipo' : 'Editar Equipo'"></h4>
+                    <form @submit.prevent="guardarEquipo">
+                        <div class="form-group">
+                            <label for="codigo-pc">Número/Código Equipo:</label>
+                            <input type="text" id="codigo-pc" placeholder="Ej: PC-07" pattern=".*\S.*" x-model="formularioEquipo.codigo" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="precio-pc">Precio por Hora ($):</label>
+                            <input type="number" id="precio-pc" min="1" step="1" placeholder="Ej: 1500" x-model="formularioEquipo.precio" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="estado-pc">Estado del Equipo:</label>
+                            <select id="estado-pc" x-model="formularioEquipo.estado">
+                                <option value="disponible">Activo (Disponible)</option>
+                                <option value="deshabilitado">Deshabilitado (Fuera de servicio)</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn-primary-sm" x-text="equipoEnEdicion === null ? 'Guardar Equipo' : 'Actualizar Equipo'"></button>
+                            <button type="button" class="btn-sm" x-show="equipoEnEdicion !== null" @click="cancelarEquipo">Cancelar</button>
+                    </form>
+                </div>
+
+                <div class="table-actions">
+                    <label class="sr-only" for="buscar-equipos">Buscar equipos</label>
+                    <input id="buscar-equipos" type="search" placeholder="Filtrar por código o estado..." x-model="busquedas.equipos">
+                    <span x-text="`${equiposVisibles.length} de ${equipos.length} equipos`"></span>
+                </div>
+                <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('equipos', 'codigo')">Código <span x-text="ordenes.equipos.campo === 'codigo' ? (ordenes.equipos.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('equipos', 'precio')">Precio / Hora <span x-text="ordenes.equipos.campo === 'precio' ? (ordenes.equipos.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('equipos', 'estado')">Estado <span x-text="ordenes.equipos.campo === 'estado' ? (ordenes.equipos.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                            <th>Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="equipo in equiposVisibles" :key="equipo.id">
+                            <tr>
+                                <td x-text="equipo.codigo"></td>
+                                <td x-text="'$' + formatoPrecio(equipo.precio)"></td>
+                                <td><span class="badge" :class="equipo.estado" x-text="equipo.estado === 'disponible' ? 'Activo' : 'Inactivo'"></span></td>
+                                <td class="actions-cell">
+                                    <button type="button" class="btn-sm" @click="editarEquipo(equipo)">Editar</button>
+                                    <button type="button" class="btn-sm btn-danger" @click="eliminarEquipo(equipo)">Eliminar</button>
+                                </td>
+                            </tr>
+                        </template>
+                        <tr x-cloak x-show="equiposVisibles.length === 0"><td colspan="4">No hay equipos coincidentes.</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+            <section id="gestion-cuentas" class="section">
+                <h3>Gestión de Cuentas de Personal</h3>
+
+                <div class="card form-box" style="margin-bottom: 20px;">
+                    <h4 x-text="encargadoEnEdicion === null ? 'Crear Nueva Cuenta de Encargado' : 'Editar Cuenta de Encargado'"></h4>
+                    <form @submit.prevent="guardarEncargado">
+                        <div class="form-group">
+                            <label for="nombre-user">Nombre Completo:</label>
+                            <input type="text" id="nombre-user" placeholder="Carlos Gómez" pattern=".*\S.*" minlength="2" x-model="formularioEncargado.nombre" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="correo-user">Correo de Acceso:</label>
+                            <input type="email" id="correo-user" placeholder="carlos@cybernet.cl" x-model="formularioEncargado.correo" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="pass-user">Contraseña Temporal (solo al crear):</label>
+                            <input type="password" id="pass-user" placeholder="Mínimo 8 caracteres" minlength="8" x-model="formularioEncargado.password" :required="encargadoEnEdicion === null" :disabled="encargadoEnEdicion !== null">
+                        </div>
+                        <button type="submit" class="btn-primary-sm" x-text="encargadoEnEdicion === null ? 'Crear Encargado' : 'Guardar Cambios'"></button>
+                        <button type="button" class="btn-sm" x-show="encargadoEnEdicion !== null" @click="cancelarEncargado">Cancelar</button>
+                    </form>
+                </div>
+
+                <div class="table-actions">
+                    <label class="sr-only" for="buscar-encargados">Buscar encargados</label>
+                    <input id="buscar-encargados" type="search" placeholder="Filtrar por nombre o correo..." x-model="busquedas.encargados">
+                    <span x-text="`${encargadosVisibles.length} de ${encargados.length} encargados`"></span>
+                </div>
+                <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('encargados', 'nombre')">Nombre <span x-text="ordenes.encargados.campo === 'nombre' ? (ordenes.encargados.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                            <th><button type="button" class="sort-button" @click="ordenarTabla('encargados', 'correo')">Correo <span x-text="ordenes.encargados.campo === 'correo' ? (ordenes.encargados.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                            <th>Rol</th>
+                            <th>Acción</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template x-for="encargado in encargadosVisibles" :key="encargado.id">
+                            <tr>
+                                <td x-text="encargado.nombre"></td>
+                                <td x-text="encargado.correo"></td>
+                                <td>Encargado</td>
+                                <td>
+                                    <button type="button" class="btn-sm" @click="editarEncargado(encargado)">Editar</button>
+                                    <button type="button" class="btn-sm" :class="{ 'btn-danger': encargado.activo }" @click="encargado.activo = !encargado.activo" x-text="encargado.activo ? 'Desactivar' : 'Activar'"></button>
+                                    <button type="button" class="btn-sm btn-danger" @click="eliminarEncargado(encargado)">Eliminar</button>
+                                </td>
+                            </tr>
+                        </template>
+                        <tr x-cloak x-show="encargadosVisibles.length === 0"><td colspan="4">No hay encargados coincidentes.</td></tr>
+                    </tbody>
+                </table>
+                </div>
+            </section>
+
+            <section id="clientes" class="section">
+                <h3>Gestión de Clientes</h3>
+                <div class="card form-box" style="margin-bottom: 20px;">
+                    <h4 x-text="clienteEnEdicion === null ? 'Agregar Cliente' : 'Editar Cliente'"></h4>
+                    <form @submit.prevent="guardarCliente">
+                        <div class="form-group">
+                            <label for="nombre-admin-cliente">Nombre Completo:</label>
+                            <input type="text" id="nombre-admin-cliente" minlength="2" pattern=".*\S.*" x-model="formularioCliente.nombre" required>
+                        </div>
+                        <div class="form-group">
+                            <label for="correo-admin-cliente">Correo:</label>
+                            <input type="email" id="correo-admin-cliente" x-model="formularioCliente.correo" required>
+                        </div>
+                        <button type="submit" class="btn-primary-sm" x-text="clienteEnEdicion === null ? 'Agregar Cliente' : 'Guardar Cambios'"></button>
+                        <button type="button" class="btn-sm" x-show="clienteEnEdicion !== null" @click="cancelarCliente">Cancelar</button>
+                    </form>
+                </div>
+                <div class="table-actions">
+                    <label class="sr-only" for="buscar-clientes-admin">Buscar clientes</label>
+                    <input id="buscar-clientes-admin" type="search" placeholder="Filtrar por nombre o correo..." x-model="busquedas.clientes">
+                    <span x-text="`${clientesVisibles.length} de ${clientes.length} clientes`"></span>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th><button type="button" class="sort-button" @click="ordenarTabla('clientes', 'nombre')">Nombre <span x-text="ordenes.clientes.campo === 'nombre' ? (ordenes.clientes.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                                <th><button type="button" class="sort-button" @click="ordenarTabla('clientes', 'correo')">Correo <span x-text="ordenes.clientes.campo === 'correo' ? (ordenes.clientes.direccion === 1 ? '▲' : '▼') : ''"></span></button></th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <template x-for="cliente in clientesVisibles" :key="cliente.id">
+                                <tr>
+                                    <td x-text="cliente.nombre"></td>
+                                    <td x-text="cliente.correo"></td>
+                                    <td class="actions-cell">
+                                        <button type="button" class="btn-sm" @click="editarCliente(cliente)">Editar</button>
+                                        <button type="button" class="btn-sm btn-danger" @click="eliminarCliente(cliente)">Eliminar</button>
+                                    </td>
+                                </tr>
+                            </template>
+                            <tr x-cloak x-show="clientesVisibles.length === 0"><td colspan="3">No hay clientes coincidentes.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <p x-cloak x-show="mensaje" x-text="mensaje" role="status" aria-live="polite"></p>
+        </main>
+    </div>
+
+</body>
+</html>
