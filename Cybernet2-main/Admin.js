@@ -1,29 +1,17 @@
+const API_ADMIN = 'http://54.88.200.53:3000';
+
 document.addEventListener('alpine:init', () => {
     Alpine.data('administrador', () => ({
-        equipos: [
-            { id: 1, codigo: 'PC-01', precio: 1500, estado: 'disponible' },
-            { id: 2, codigo: 'PC-02', precio: 1500, estado: 'disponible' },
-            { id: 3, codigo: 'PC-03', precio: 1500, estado: 'deshabilitado' },
-            { id: 4, codigo: 'PC-04', precio: 1000, estado: 'deshabilitado' },
-            { id: 5, codigo: 'PC-05', precio: 1500, estado: 'disponible' },
-            { id: 6, codigo: 'PC-06', precio: 1500, estado: 'disponible' }
-        ],
-        encargados: [
-            { id: 1, nombre: 'Carlos Gómez', correo: 'carlos@cybernet.cl', activo: true }
-        ],
-        clientes: [
-            { id: 1, nombre: 'Juan Pérez', correo: 'juan.perez@email.com' },
-            { id: 2, nombre: 'María González', correo: 'maria.g@email.com' }
-        ],
+        equipos: [],
+        encargados: [{ id: 1, nombre: 'Carlos Gómez', correo: 'carlos@cybernet.cl', activo: true }],
+        clientes: [],
         formularioEquipo: { codigo: '', precio: '', estado: 'disponible' },
         formularioEncargado: { nombre: '', correo: '', password: '' },
         formularioCliente: { nombre: '', correo: '' },
         equipoEnEdicion: null,
         encargadoEnEdicion: null,
         clienteEnEdicion: null,
-        siguienteIdEquipo: 7,
         siguienteIdEncargado: 2,
-        siguienteIdCliente: 3,
         busquedas: { equipos: '', encargados: '', clientes: '' },
         ordenes: {
             equipos: { campo: 'codigo', direccion: 1 },
@@ -34,41 +22,44 @@ document.addEventListener('alpine:init', () => {
         totalSesiones: 12,
         ingresosTotales: 120000,
 
-        get equiposVisibles() {
-            return this.filtrarYOrdenar('equipos', ['codigo', 'estado']);
+        idOf: x => x?._id ?? x?.id ?? '',
+        pedir: (ruta, opts = {}) => fetch(`${API_ADMIN}${ruta}`, {
+            headers: { 'Content-Type': 'application/json' },
+            ...opts,
+            body: opts.body ? JSON.stringify(opts.body) : undefined
+        }),
+
+        async init() {
+            try {
+                const [rEq, rCl] = await Promise.all([this.pedir('/api/equipos'), this.pedir('/api/clientes')]);
+                if (rEq.ok) this.equipos = await rEq.json();
+                if (rCl.ok) this.clientes = await rCl.json();
+            } catch {
+                this.mensaje = 'No se pudo conectar con el servidor en AWS.';
+            }
         },
 
-        get encargadosVisibles() {
-            return this.filtrarYOrdenar('encargados', ['nombre', 'correo']);
-        },
+        get equiposVisibles() { return this.filtrarYOrdenar('equipos', ['codigo', 'estado']); },
+        get encargadosVisibles() { return this.filtrarYOrdenar('encargados', ['nombre', 'correo']); },
+        get clientesVisibles() { return this.filtrarYOrdenar('clientes', ['nombre', 'correo']); },
 
-        get clientesVisibles() {
-            return this.filtrarYOrdenar('clientes', ['nombre', 'correo']);
-        },
-
-        filtrarYOrdenar(tipo, camposBusqueda) {
-            const busqueda = this.busquedas[tipo].trim().toLocaleLowerCase();
-            const orden = this.ordenes[tipo];
-
+        filtrarYOrdenar(tipo, campos) {
+            const q = this.busquedas[tipo].trim().toLocaleLowerCase();
+            const ord = this.ordenes[tipo];
             return this[tipo]
-                .filter(item => camposBusqueda.some(campo =>
-                    String(item[campo]).toLocaleLowerCase().includes(busqueda)
-                ))
+                .filter(item => campos.some(c => String(item[c]).toLocaleLowerCase().includes(q)))
                 .sort((a, b) => {
-                    const valorA = a[orden.campo];
-                    const valorB = b[orden.campo];
-                    const comparacion = typeof valorA === 'number'
-                        ? valorA - valorB
-                        : String(valorA).localeCompare(String(valorB), 'es', { sensitivity: 'base' });
-
-                    return comparacion * orden.direccion;
+                    const cmp = typeof a[ord.campo] === 'number'
+                        ? a[ord.campo] - b[ord.campo]
+                        : String(a[ord.campo]).localeCompare(String(b[ord.campo]), 'es', { sensitivity: 'base' });
+                    return cmp * ord.direccion;
                 });
         },
 
         ordenarTabla(tipo, campo) {
-            const orden = this.ordenes[tipo];
-            orden.direccion = orden.campo === campo ? orden.direccion * -1 : 1;
-            orden.campo = campo;
+            const ord = this.ordenes[tipo];
+            ord.direccion = ord.campo === campo ? ord.direccion * -1 : 1;
+            ord.campo = campo;
         },
 
         cancelarEquipo() {
@@ -76,62 +67,54 @@ document.addEventListener('alpine:init', () => {
             this.equipoEnEdicion = null;
         },
 
-        editarEquipo(equipo) {
-            this.formularioEquipo = { codigo: equipo.codigo, precio: equipo.precio, estado: equipo.estado };
-            this.equipoEnEdicion = equipo.id;
+        editarEquipo(eq) {
+            this.formularioEquipo = { codigo: eq.codigo, precio: eq.precio, estado: eq.estado };
+            this.equipoEnEdicion = this.idOf(eq);
             this.mensaje = '';
-            document.getElementById('codigo-pc').focus();
+            document.getElementById('codigo-pc')?.focus();
         },
 
-        guardarEquipo() {
+        async guardarEquipo() {
             const codigo = this.formularioEquipo.codigo.trim().toUpperCase();
-            const existente = this.equipos.find(equipo =>
-                equipo.codigo.toLowerCase() === codigo.toLowerCase() && equipo.id !== this.equipoEnEdicion
-            );
-
-            if (existente) {
-                this.mensaje = 'Ya existe un equipo con ese código.';
-                return;
-            }
-
-            const datos = {
-                codigo,
-                precio: Number(this.formularioEquipo.precio),
-                estado: this.formularioEquipo.estado
-            };
-
-            if (this.equipoEnEdicion !== null) {
-                Object.assign(this.equipos.find(equipo => equipo.id === this.equipoEnEdicion), datos);
-                this.mensaje = 'Equipo actualizado.';
-            } else {
-                this.equipos.push({ id: this.siguienteIdEquipo++, ...datos });
-                this.mensaje = 'Equipo agregado.';
-            }
-
-            this.cancelarEquipo();
-        },
-
-        eliminarEquipo(equipo) {
-            if (!window.confirm(`¿Eliminar el equipo ${equipo.codigo}?`)) {
-                return;
-            }
-
-            this.equipos = this.equipos.filter(item => item.id !== equipo.id);
-            if (this.equipoEnEdicion === equipo.id) {
+            const datos = { codigo, precio: Number(this.formularioEquipo.precio), estado: this.formularioEquipo.estado };
+            const editando = this.equipoEnEdicion !== null;
+            try {
+                const res = await this.pedir(editando ? `/api/equipos/${this.equipoEnEdicion}` : '/api/equipos', {
+                    method: editando ? 'PUT' : 'POST',
+                    body: datos
+                });
+                const data = await res.json();
+                if (!res.ok) return (this.mensaje = data.error || 'No se pudo guardar el equipo.');
+                if (editando) {
+                    const i = this.equipos.findIndex(x => String(this.idOf(x)) === String(this.equipoEnEdicion));
+                    if (i !== -1) this.equipos[i] = data;
+                    this.mensaje = 'Equipo actualizado.';
+                } else {
+                    this.equipos.push(data);
+                    this.mensaje = 'Equipo agregado.';
+                }
                 this.cancelarEquipo();
-            }
-            this.mensaje = `Equipo ${equipo.codigo} eliminado.`;
+            } catch { this.mensaje = 'Error de red al guardar equipo.'; }
         },
 
-        editarEncargado(encargado) {
-            this.formularioEncargado = {
-                nombre: encargado.nombre,
-                correo: encargado.correo,
-                password: ''
-            };
-            this.encargadoEnEdicion = encargado.id;
+        async eliminarEquipo(eq) {
+            if (!confirm(`¿Eliminar el equipo ${eq.codigo}?`)) return;
+            const id = this.idOf(eq);
+            try {
+                const res = await this.pedir(`/api/equipos/${id}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (!res.ok) return (this.mensaje = data.error || 'No se pudo eliminar el equipo.');
+                this.equipos = this.equipos.filter(x => String(this.idOf(x)) !== String(id));
+                if (String(this.equipoEnEdicion) === String(id)) this.cancelarEquipo();
+                this.mensaje = `Equipo ${eq.codigo} eliminado.`;
+            } catch { this.mensaje = 'Error de red al eliminar equipo.'; }
+        },
+
+        editarEncargado(enc) {
+            this.formularioEncargado = { nombre: enc.nombre, correo: enc.correo, password: '' };
+            this.encargadoEnEdicion = enc.id;
             this.mensaje = '';
-            document.getElementById('nombre-user').focus();
+            document.getElementById('nombre-user')?.focus();
         },
 
         cancelarEncargado() {
@@ -142,50 +125,31 @@ document.addEventListener('alpine:init', () => {
         guardarEncargado() {
             const nombre = this.formularioEncargado.nombre.trim();
             const correo = this.formularioEncargado.correo.trim();
-            const existente = this.encargados.find(encargado =>
-                encargado.correo.toLowerCase() === correo.toLowerCase() &&
-                encargado.id !== this.encargadoEnEdicion
-            );
-
-            if (existente) {
-                this.mensaje = 'Ya existe una cuenta con ese correo.';
-                return;
+            if (this.encargados.some(x => x.correo.toLowerCase() === correo.toLowerCase() && x.id !== this.encargadoEnEdicion)) {
+                return (this.mensaje = 'Ya existe una cuenta con ese correo.');
             }
-
             if (this.encargadoEnEdicion !== null) {
-                const encargado = this.encargados.find(item => item.id === this.encargadoEnEdicion);
-                Object.assign(encargado, { nombre, correo });
+                Object.assign(this.encargados.find(x => x.id === this.encargadoEnEdicion), { nombre, correo });
                 this.mensaje = 'Cuenta de encargado actualizada.';
             } else {
-                this.encargados.push({
-                    id: this.siguienteIdEncargado++,
-                    nombre,
-                    correo,
-                    activo: true
-                });
+                this.encargados.push({ id: this.siguienteIdEncargado++, nombre, correo, activo: true });
                 this.mensaje = 'Cuenta de encargado agregada.';
             }
-
             this.cancelarEncargado();
         },
 
-        eliminarEncargado(encargado) {
-            if (!window.confirm(`¿Eliminar la cuenta de ${encargado.nombre}?`)) {
-                return;
-            }
-
-            this.encargados = this.encargados.filter(item => item.id !== encargado.id);
-            if (this.encargadoEnEdicion === encargado.id) {
-                this.cancelarEncargado();
-            }
-            this.mensaje = `Cuenta de ${encargado.nombre} eliminada.`;
+        eliminarEncargado(enc) {
+            if (!confirm(`¿Eliminar la cuenta de ${enc.nombre}?`)) return;
+            this.encargados = this.encargados.filter(x => x.id !== enc.id);
+            if (this.encargadoEnEdicion === enc.id) this.cancelarEncargado();
+            this.mensaje = `Cuenta de ${enc.nombre} eliminada.`;
         },
 
-        editarCliente(cliente) {
-            this.formularioCliente = { nombre: cliente.nombre, correo: cliente.correo };
-            this.clienteEnEdicion = cliente.id;
+        editarCliente(cl) {
+            this.formularioCliente = { nombre: cl.nombre, correo: cl.correo };
+            this.clienteEnEdicion = this.idOf(cl);
             this.mensaje = '';
-            document.getElementById('nombre-admin-cliente').focus();
+            document.getElementById('nombre-admin-cliente')?.focus();
         },
 
         cancelarCliente() {
@@ -193,45 +157,42 @@ document.addEventListener('alpine:init', () => {
             this.clienteEnEdicion = null;
         },
 
-        guardarCliente() {
+        async guardarCliente() {
             const nombre = this.formularioCliente.nombre.trim();
             const correo = this.formularioCliente.correo.trim();
-            const existente = this.clientes.find(cliente =>
-                cliente.correo.toLowerCase() === correo.toLowerCase() &&
-                cliente.id !== this.clienteEnEdicion
-            );
-
-            if (existente) {
-                this.mensaje = 'Ya existe un cliente con ese correo.';
-                return;
-            }
-
-            if (this.clienteEnEdicion !== null) {
-                const cliente = this.clientes.find(item => item.id === this.clienteEnEdicion);
-                Object.assign(cliente, { nombre, correo });
-                this.mensaje = 'Cliente actualizado.';
-            } else {
-                this.clientes.push({ id: this.siguienteIdCliente++, nombre, correo });
-                this.mensaje = 'Cliente agregado.';
-            }
-
-            this.cancelarCliente();
-        },
-
-        eliminarCliente(cliente) {
-            if (!window.confirm(`¿Eliminar al cliente ${cliente.nombre}?`)) {
-                return;
-            }
-
-            this.clientes = this.clientes.filter(item => item.id !== cliente.id);
-            if (this.clienteEnEdicion === cliente.id) {
+            const editando = this.clienteEnEdicion !== null;
+            try {
+                const res = await this.pedir(editando ? `/api/clientes/${this.clienteEnEdicion}` : '/api/clientes', {
+                    method: editando ? 'PUT' : 'POST',
+                    body: { nombre, correo }
+                });
+                const data = await res.json();
+                if (!res.ok) return (this.mensaje = data.error || 'No se pudo guardar el cliente.');
+                if (editando) {
+                    const i = this.clientes.findIndex(x => String(this.idOf(x)) === String(this.clienteEnEdicion));
+                    if (i !== -1) this.clientes[i] = data;
+                    this.mensaje = 'Cliente actualizado.';
+                } else {
+                    this.clientes.push(data);
+                    this.mensaje = 'Cliente agregado.';
+                }
                 this.cancelarCliente();
-            }
-            this.mensaje = `Cliente ${cliente.nombre} eliminado.`;
+            } catch { this.mensaje = 'Error de red al guardar cliente.'; }
         },
 
-        formatoPrecio(precio) {
-            return new Intl.NumberFormat('es-CL').format(precio);
-        }
+        async eliminarCliente(cl) {
+            if (!confirm(`¿Eliminar al cliente ${cl.nombre}?`)) return;
+            const id = this.idOf(cl);
+            try {
+                const res = await this.pedir(`/api/clientes/${id}`, { method: 'DELETE' });
+                const data = await res.json();
+                if (!res.ok) return (this.mensaje = data.error || 'No se pudo eliminar el cliente.');
+                this.clientes = this.clientes.filter(x => String(this.idOf(x)) !== String(id));
+                if (String(this.clienteEnEdicion) === String(id)) this.cancelarCliente();
+                this.mensaje = `Cliente ${cl.nombre} eliminado.`;
+            } catch { this.mensaje = 'Error de red al eliminar cliente.'; }
+        },
+
+        formatoPrecio: p => new Intl.NumberFormat('es-CL').format(p)
     }));
 });
